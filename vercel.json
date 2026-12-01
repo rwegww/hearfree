@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "outputDirectory": "public",
+  "redirects": [
+    { "source": "/", "destination": "/hearfree", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/hearfree", "destination": "/index.html" },
+    { "source": "/hearfree/", "destination": "/index.html" },
+    { "source": "/api/(.*)", "destination": "/api/index.js" }
+  ]
+}

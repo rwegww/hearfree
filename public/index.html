@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#f6f7fb" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="HearFree" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png?v=2" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=2" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>HearFree · Nguyễn Thanh Tiền — Ở đây không có quảng cáo</title>
+  <link rel="stylesheet" href="/styles.css?v=6" />
+</head>
+
+<body>
+  <!-- Single persistent <audio> element for iOS background playback & auto-advance -->
+  <audio id="audio-player" preload="auto" playsinline webkit-playsinline></audio>
+
+  <div id="app" class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="brand-row">
+        <div class="brand-title-wrap">
+          <img src="/icons/icon-192.png?v=2" alt="HearFree" class="brand-logo" />
+          <div>
+            <div class="brand-badge-row">
+              <span class="brand-name-pill">HearFree</span>
+              <span class="adfree-slogan">Ở đây không có quảng cáo</span>
+            </div>
+            <h1 id="header-title">Không gian của Thanh Tiền</h1>
+            <p id="header-subtitle" class="subtitle">Đang tải danh sách...</p>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-sleep-badge" class="pill-btn hidden" type="button" title="Hẹn giờ tắt nhạc">
+            <span id="sleep-badge-text">15:00</span>
+          </button>
+          <button id="btn-rescan" class="icon-btn" type="button" title="Quét lại thư mục nhạc">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
+              <path d="M21 3v5h-5" />
+            </svg>
+          </button>
+          <button id="btn-owner-avatar" class="owner-avatar-btn" type="button" title="Hồ sơ Nguyễn Thanh Tiền">TT</button>
+        </div>
+      </div>
+
+      <!-- Search & Filter Bar (visible on Library tab) -->
+      <div id="library-controls" class="library-controls">
+        <div class="search-box">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input id="search-input" type="search" placeholder="Tìm tên bài hát, ca sĩ, album..." autocomplete="off" />
+        </div>
+        <div class="filter-chips" id="filter-chips">
+          <button class="chip active" data-filter="genre_grouped" type="button">Theo loại nhạc</button>
+          <button class="chip" data-filter="favorites" type="button">♥ Yêu thích</button>
+          <button class="chip" data-filter="genre" type="button">Chọn 1 loại</button>
+          <button class="chip" data-filter="all" type="button">Tất cả</button>
+          <button class="chip" data-filter="artist" type="button">Ca sĩ</button>
+          <button class="chip" data-filter="folder" type="button">Thư mục</button>
+        </div>
+        <div id="subfilter-chips" class="filter-chips subfilter-chips hidden"></div>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Views -->
+    <main class="main-content">
+      <!-- Tab 1: Library -->
+      <section id="view-library" class="tab-view active">
+        <div class="personal-hero-card">
+          <div class="personal-hero-top">
+            <div>
+              <div id="personal-greeting" class="personal-greeting">Chào Nguyễn Thanh Tiền</div>
+              <div id="personal-taste-sub" class="personal-taste-sub">Không gian âm nhạc riêng · Ở đây không có quảng cáo</div>
+            </div>
+          </div>
+          <div class="personal-pills-row">
+            <button id="btn-mix-for-tien" class="personal-pill primary" type="button">✨ Mix riêng cho Tiền</button>
+            <button id="btn-fav-for-tien" class="personal-pill" type="button">♥ Yêu thích (<span id="fav-count">0</span>)</button>
+            <button id="btn-recent-for-tien" class="personal-pill" type="button">🕘 Nghe gần đây</button>
+          </div>
+        </div>
+
+        <div class="quick-actions-row">
+          <button id="btn-play-all" class="primary-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+            <span>Phát tất cả</span>
+          </button>
+          <button id="btn-shuffle-all" class="secondary-btn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <polyline points="16 3 21 3 21 8" />
+              <line x1="4" y1="20" x2="21" y2="3" />
+              <polyline points="21 16 21 21 16 21" />
+              <line x1="15" y1="15" x2="21" y2="21" />
+              <line x1="4" y1="4" x2="9" y2="9" />
+            </svg>
+            <span>Ngẫu nhiên</span>
+          </button>
+        </div>
+
+        <div class="auto-radio-bar">
+          <div class="auto-radio-text">
+            <strong>Tự nối nhạc tương tự Online</strong>
+            <span>Hết bài cùng loại trong máy → tự phát tiếp bài giống vậy trên mạng</span>
+          </div>
+          <label class="ios-switch" aria-label="Bật tự nối nhạc tương tự Online">
+            <input id="toggle-auto-radio" type="checkbox" checked />
+            <span class="ios-switch-slider"></span>
+          </label>
+        </div>
+
+        <div id="track-list" class="track-list"></div>
+      </section>
+
+      <!-- Tab 2: Online Search & Download -->
+      <section id="view-online" class="tab-view">
+        <div class="online-header-card card">
+          <div class="filter-chips" id="online-source-chips">
+            <button class="chip active" data-source="youtube" type="button">YouTube</button>
+            <button class="chip" data-source="soundcloud" type="button">SoundCloud</button>
+            <button class="chip" data-source="url" type="button">Dán Link (Bandcamp / URL)</button>
+          </div>
+          <form id="online-search-form" class="online-search-bar">
+            <input id="online-search-input" type="search" placeholder="Thanh Tiền muốn tìm bài hát nào hôm nay?..."
+              autocomplete="off" />
+            <button id="btn-online-search" class="primary-btn small" type="submit">Tìm</button>
+          </form>
+          <div id="online-tools-banner" class="online-tools-banner hidden"></div>
+        </div>
+
+        <div id="online-jobs-card" class="card hidden">
+          <div class="section-bar" style="margin-bottom: 10px;">
+            <h3 style="margin:0;">Tiến trình tải về máy</h3>
+          </div>
+          <div id="online-jobs-list" class="online-jobs-list"></div>
+        </div>
+
+        <div id="online-results-list" class="online-results-list">
+          <div class="empty-state">Tìm tên bài hát trên YouTube / SoundCloud hoặc dán link để tách nhạc M4A chất lượng
+            cao kèm ảnh bìa lưu thẳng vào thư viện của bạn.</div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Playlists -->
+      <section id="view-playlists" class="tab-view">
+        <div class="section-bar">
+          <h2 id="playlists-heading">Playlist của Nguyễn Thanh Tiền</h2>
+          <button id="btn-new-playlist" class="primary-btn small" type="button">+ Tạo mới</button>
+        </div>
+        <div id="playlist-container" class="playlist-container"></div>
+        <div id="playlist-detail" class="playlist-detail hidden"></div>
+      </section>
+
+      <!-- Tab 4: Connect & Settings -->
+      <section id="view-settings" class="tab-view">
+        <div class="card">
+          <h3>Hồ sơ cá nhân</h3>
+          <p class="muted">Tên hiển thị riêng trên ứng dụng HearFree của bạn:</p>
+          <div class="input-row">
+            <input id="owner-name-input" type="text" placeholder="Nhập tên của bạn..." value="Nguyễn Thanh Tiền" />
+            <button id="btn-save-owner" class="primary-btn small" type="button">Lưu tên</button>
+          </div>
+        </div>
+
+        <div id="cloud-status-banner" class="card info-card hidden">
+          <div class="card-badge">Cloud 24/7</div>
+          <h3>Đang chạy trực tuyến trên Vercel</h3>
+          <p>Web luôn hoạt động kể cả khi bạn tắt máy tính. Bạn có thể tìm và phát nhạc trực tiếp ở tab <strong>Tải nhạc</strong>, hoặc chạy file <code>sync-cloud.bat</code> trên máy tính bất kỳ lúc nào để đẩy kho nhạc cá nhân lên Cloud.</p>
+        </div>
+
+        <div id="secure-banner" class="card info-card hidden">
+          <div class="card-badge">Mẹo iPhone</div>
+          <h3>Đang chạy qua HTTP LAN</h3>
+          <p>Nhạc vẫn chạy nền liên tục khi khóa màn hình iPhone. Tuy nhiên, iOS chỉ hiện ảnh bìa &amp; nút Next/Prev
+            đầy đủ trên màn hình khóa khi mở qua <strong>HTTPS</strong> (xem mục Truy cập từ xa bên dưới).</p>
+        </div>
+
+        <div class="card">
+          <h3>1. Mở trên iPhone (4G/5G hoặc Wi-Fi)</h3>
+          <div id="public-url-box" class="lan-url-list hidden"></div>
+          <p class="muted">Quét mã QR bằng Camera iPhone hoặc nhập địa chỉ vào Safari:</p>
+          <div id="lan-url-list" class="lan-url-list"></div>
+          <div id="qr-container" class="qr-container"></div>
+        </div>
+
+        <div class="card">
+          <h3>2. Cài ra màn hình chính iPhone (PWA)</h3>
+          <ol class="guide-list">
+            <li>Mở link trên bằng trình duyệt <strong>Safari</strong> trên iPhone.</li>
+            <li>Bấm nút <strong>Chia sẻ (Share)</strong> ở thanh dưới cùng Safari (biểu tượng ô vuông có mũi tên lên).
+            </li>
+            <li>Chọn <strong>Thêm vào MH chính (Add to Home Screen)</strong> → bấm <strong>Thêm</strong>.</li>
+            <li>Mở app <strong>HearFree</strong> từ màn hình chính để nghe nhạc nền mượt như app gốc, không quảng cáo.</li>
+          </ol>
+        </div>
+
+        <div id="card-upload" class="card">
+          <h3>3. Tải nhạc lên từ iPhone / Máy tính</h3>
+          <p class="muted">Hỗ trợ MP3, M4A, AAC, FLAC, WAV, OGG. File sẽ lưu vào thư mục nhạc chính trên máy tính.</p>
+          <label class="upload-dropzone" for="file-upload-input">
+            <input id="file-upload-input" type="file" accept=".mp3,.m4a,.aac,.flac,.wav,.ogg,.opus,audio/*" multiple
+              hidden />
+            <span>Chọn file nhạc để tải lên server</span>
+          </label>
+          <div id="upload-status" class="muted small-text"></div>
+        </div>
+
+        <div id="card-dirs" class="card">
+          <h3>4. Thư mục nhạc trên máy tính</h3>
+          <p class="muted">Thêm đường dẫn thư mục chứa nhạc trên máy tính (VD: <code>D:\Nhac</code>).</p>
+          <div id="dirs-list" class="dirs-list"></div>
+          <div class="input-row">
+            <input id="new-dir-input" type="text" placeholder="Nhập đường dẫn thư mục trên PC..." />
+            <button id="btn-add-dir" class="primary-btn small" type="button">Thêm</button>
+          </div>
+        </div>
+
+        <div id="card-pin" class="card">
+          <h3>5. Mã PIN bảo vệ (tùy chọn)</h3>
+          <p class="muted">Đặt mã PIN nếu bạn mở server ra Internet để tránh người lạ truy cập.</p>
+          <div class="input-row">
+            <input id="pin-setting-input" type="password" inputmode="numeric"
+              placeholder="Để trống nếu không dùng PIN" />
+            <button id="btn-save-pin" class="secondary-btn small" type="button">Lưu PIN</button>
+          </div>
+        </div>
+
+        <div id="card-tunnel" class="card">
+          <h3>6. Nghe nhạc qua 4G/5G &amp; mở khóa toàn bộ iOS Lock Screen</h3>
+          <p class="muted">Để nghe mọi lúc qua Internet và có ảnh bìa + nút qua bài đầy đủ trên màn hình khóa iPhone
+            (HTTPS), chạy lệnh sau trên máy tính (cần cài <a
+              href="https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/"
+              target="_blank" rel="noopener">cloudflared</a>):</p>
+          <pre class="code-block">cloudflared tunnel --url http://localhost:<span id="tunnel-port">3000</span></pre>
+        </div>
+      </section>
+    </main>
+
+    <!-- Mini Player (docked above bottom nav) -->
+    <div id="mini-player" class="mini-player hidden" role="button" tabindex="0" aria-label="Mở trình phát nhạc">
+      <div class="mini-progress-track">
+        <div id="mini-progress-fill" class="mini-progress-fill"></div>
+      </div>
+      <div class="mini-player-inner">
+        <img id="mini-cover" src="/icons/default-cover.png?v=2" alt="" class="mini-cover" />
+        <div class="mini-meta">
+          <div id="mini-title" class="mini-title">Chưa phát bài nào</div>
+          <div id="mini-artist" class="mini-artist">Chọn bài hát để bắt đầu</div>
+        </div>
+        <div class="mini-controls">
+          <button id="btn-mini-play" class="icon-btn large" type="button" aria-label="Phát hoặc tạm dừng">
+            <svg id="mini-play-icon" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          </button>
+          <button id="btn-mini-next" class="icon-btn" type="button" aria-label="Bài tiếp theo">
+            <svg viewBox="0 0 24 24" fill="currentColor">
+              <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Điều hướng chính">
+      <button class="nav-btn active" data-tab="library" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
+        </svg>
+        <span>Thư viện</span>
+      </button>
+      <button class="nav-btn" data-tab="online" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <circle cx="11" cy="11" r="8" />
+          <path d="m21 21-4.3-4.3" />
+        </svg>
+        <span>Tải nhạc</span>
+      </button>
+      <button class="nav-btn" data-tab="playlists" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <line x1="8" y1="6" x2="21" y2="6" />
+          <line x1="8" y1="12" x2="21" y2="12" />
+          <line x1="8" y1="18" x2="21" y2="18" />
+          <line x1="3" y1="6" x2="3.01" y2="6" />
+          <line x1="3" y1="12" x2="3.01" y2="12" />
+          <line x1="3" y1="18" x2="3.01" y2="18" />
+        </svg>
+        <span>Playlist</span>
+      </button>
+      <button class="nav-btn" data-tab="settings" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+          stroke-linejoin="round">
+          <path
+            d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <span>Kết nối</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Full-Screen Now Playing Sheet -->
+  <div id="player-sheet" class="player-sheet hidden" aria-hidden="true">
+    <div class="sheet-backdrop"></div>
+    <div class="sheet-content">
+      <div class="sheet-grabber"></div>
+      <div class="sheet-header">
+        <button id="btn-close-sheet" class="icon-btn" type="button" aria-label="Thu nhỏ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"
+            stroke-linejoin="round">
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        </button>
+        <div id="sheet-owner-label" class="sheet-header-label">KHÔNG GIAN CỦA NGUYỄN THANH TIỀN</div>
+        <button id="btn-open-queue" class="icon-btn" type="button" aria-label="Danh sách chờ">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <line x1="8" y1="6" x2="21" y2="6" />
+            <line x1="8" y1="12" x2="21" y2="12" />
+            <line x1="8" y1="18" x2="21" y2="18" />
+            <line x1="3" y1="6" x2="3.01" y2="6" />
+            <line x1="3" y1="12" x2="3.01" y2="12" />
+            <line x1="3" y1="18" x2="3.01" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="artwork-stage">
+        <img id="sheet-cover" src="/icons/default-cover.png?v=2" alt="Album Cover" class="sheet-cover" />
+      </div>
+
+      <div class="track-meta-block">
+        <div class="track-text">
+          <div class="sheet-genre-row">
+            <button id="sheet-genre-badge" class="sheet-genre-pill hidden" type="button">Loại nhạc</button>
+          </div>
+          <h2 id="sheet-title">Chưa có bài hát</h2>
+          <p id="sheet-artist">—</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:2px;">
+          <button id="btn-sheet-fav" class="icon-btn btn-fav-heart" type="button" title="Yêu thích">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+            </svg>
+          </button>
+          <button id="btn-sheet-add-pl" class="icon-btn" type="button" title="Thêm vào playlist">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+              stroke-linejoin="round">
+              <line x1="12" y1="5" x2="12" y2="19" />
+              <line x1="5" y1="12" x2="19" y2="12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="seek-block">
+        <input id="seek-slider" type="range" min="0" max="100" value="0" step="0.1" aria-label="Tua nhạc" />
+        <div class="time-row">
+          <span id="time-current">0:00</span>
+          <span id="time-duration">0:00</span>
+        </div>
+      </div>
+
+      <div class="main-controls">
+        <button id="btn-shuffle" class="icon-btn mode-btn" type="button" title="Phát ngẫu nhiên">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <polyline points="16 3 21 3 21 8" />
+            <line x1="4" y1="20" x2="21" y2="3" />
+            <polyline points="21 16 21 21 16 21" />
+            <line x1="15" y1="15" x2="21" y2="21" />
+            <line x1="4" y1="4" x2="9" y2="9" />
+          </svg>
+        </button>
+        <button id="btn-prev" class="icon-btn control-md" type="button" aria-label="Bài trước">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 6h2v12H6zm3.5 6 8.5 6V6z" />
+          </svg>
+        </button>
+        <button id="btn-play-pause" class="play-circle-btn" type="button" aria-label="Phát hoặc tạm dừng">
+          <svg id="sheet-play-icon" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M8 5v14l11-7z" />
+          </svg>
+        </button>
+        <button id="btn-next" class="icon-btn control-md" type="button" aria-label="Bài tiếp">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z" />
+          </svg>
+        </button>
+        <button id="btn-repeat" class="icon-btn mode-btn" type="button" title="Lặp lại">
+          <svg id="repeat-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="17 1 21 5 17 9" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <polyline points="7 23 3 19 7 15" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+          <span id="repeat-one-badge" class="tiny-badge hidden">1</span>
+        </button>
+      </div>
+
+      <div class="sheet-footer-tools">
+        <button id="btn-sleep-timer" class="pill-btn subtle" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+            stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+          </svg>
+          <span id="sheet-sleep-label">Hẹn giờ tắt</span>
+        </button>
+        <button id="btn-save-radio-track" class="pill-btn hidden" type="button">⬇ Lưu bài này về máy</button>
+        <span id="player-status-pill" class="status-pill hidden">Đang tải...</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal / Bottom Sheet Overlay (Queue, Sleep Timer, Add to Playlist, New Playlist) -->
+  <div id="modal-overlay" class="modal-overlay hidden">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h3 id="modal-title">Tùy chọn</h3>
+        <button id="btn-close-modal" class="icon-btn" type="button" aria-label="Đóng">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- PIN Auth Overlay -->
+  <div id="pin-overlay" class="pin-overlay hidden">
+    <div class="pin-card">
+      <img src="/icons/icon-192.png?v=2" alt="HearFree" class="brand-logo large" />
+      <h2>Nhập mã PIN</h2>
+      <p class="muted">Server đang bật bảo vệ bằng mã PIN.</p>
+      <input id="pin-login-input" type="password" inputmode="numeric" placeholder="Nhập mã PIN..." />
+      <div id="pin-error" class="error-text hidden"></div>
+      <button id="btn-pin-submit" class="primary-btn full" type="button">Mở khóa</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/app.js?v=8"></script>
+</body>
+
+</html>
