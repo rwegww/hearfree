@@ -1,6 +1,11 @@
-node_modules/
-bin/
-data/
-music/
-.git/
+node_modules
+node_modules/**
+bin
+bin/**
+data
+data/**
+music
+music/**
+.git
+.git/**
 *.bat

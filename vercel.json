@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
   "outputDirectory": "public",
   "redirects": [
     { "source": "/", "destination": "/hearfree", "permanent": false }
@@ -10,3 +11,4 @@
     { "source": "/api/(.*)", "destination": "/api/index.js" }
   ]
 }
+
