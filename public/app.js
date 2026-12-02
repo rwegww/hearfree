@@ -939,7 +939,7 @@
     applyFilters();
   }
 
-  function renderSingleTrackRow(t, idx, showGenrePill = true) {
+  function renderSingleTrackRow(t, idx) {
     const isPlaying = t.id === state.currentTrack?.id;
     const isLiked = state.favorites.has(t.id);
     const genreName = t.genre || 'Khác';
@@ -951,14 +951,11 @@
             ${isPlaying ? '<span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}
             <span class="track-title-text">${escapeHtml(t.title)}</span>
           </div>
-          <div class="track-sub">
-            ${showGenrePill ? `<button class="genre-tag-pill btn-change-genre" type="button" data-id="${escapeHtml(t.id)}" title="Đổi loại nhạc">${escapeHtml(genreName)}</button>` : ''}
-            <span>${escapeHtml(t.artist)}</span>
-          </div>
+          <div class="track-sub">${escapeHtml(t.artist)} · ${escapeHtml(genreName)}</div>
         </div>
         <span class="track-duration">${formatTime(t.duration)}</span>
         <button class="icon-btn track-fav-btn ${isLiked ? 'active' : ''}" type="button" data-id="${escapeHtml(t.id)}" aria-label="Yêu thích">${isLiked ? '♥' : '♡'}</button>
-        <button class="icon-btn btn-track-more" type="button" data-id="${escapeHtml(t.id)}" aria-label="Thêm vào playlist">+</button>
+        <button class="icon-btn btn-track-more" type="button" data-id="${escapeHtml(t.id)}" aria-label="Tùy chọn">···</button>
       </div>
     `;
   }
@@ -996,7 +993,7 @@
                 <span class="genre-count-pill">${items.length} bài</span>
               </div>
               <div class="genre-group-actions">
-                <button class="primary-btn small btn-genre-play" type="button" data-genre="${escapeHtml(genreName)}">Phát loại này</button>
+                <button class="primary-btn small btn-genre-play" type="button" data-genre="${escapeHtml(genreName)}">▶ Phát</button>
                 <button class="secondary-btn small btn-genre-shuffle" type="button" data-genre="${escapeHtml(genreName)}" title="Ngẫu nhiên loại này">Trộn</button>
               </div>
             </div>
@@ -1460,7 +1457,7 @@
         const copyBtn = document.getElementById('btn-copy-public-url');
         if (copyBtn) {
           copyBtn.onclick = () => {
-            navigator.clipboard?.writeText(publicUrl).then(() => showToast('Đã sao chép link HTTPS!')).catch(() => {});
+            navigator.clipboard?.writeText(publicUrl).then(() => showToast('Đã sao chép link HTTPS!')).catch(() => { });
           };
         }
       } else {
@@ -1938,7 +1935,15 @@
       const moreBtn = e.target.closest('.btn-track-more');
       if (moreBtn) {
         e.stopPropagation();
-        openAddToPlaylistModal(moreBtn.dataset.id);
+        const tid = moreBtn.dataset.id;
+        openModal('Tùy chọn bài hát', () => {
+          el.modalBody.innerHTML = `
+            <button id="opt-add-pl" class="modal-option-btn" type="button">+ Thêm vào Playlist</button>
+            <button id="opt-change-genre" class="modal-option-btn" type="button">🏷️ Đổi loại nhạc</button>
+          `;
+          document.getElementById('opt-add-pl').onclick = () => openAddToPlaylistModal(tid);
+          document.getElementById('opt-change-genre').onclick = () => openChangeGenreModal(tid);
+        });
         return;
       }
       const row = e.target.closest('.track-item');

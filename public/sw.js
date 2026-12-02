@@ -1,8 +1,8 @@
-const CACHE_NAME = 'hearfree-shell-v9';
+const CACHE_NAME = 'hearfree-shell-v10';
 const SHELL_ASSETS = [
   '/hearfree',
-  '/styles.css?v=6',
-  '/app.js?v=9',
+  '/styles.css?v=10',
+  '/app.js?v=10',
   '/manifest.json',
   '/icons/apple-touch-icon.png?v=2',
   '/icons/icon-192.png?v=2',

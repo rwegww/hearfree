@@ -1394,12 +1394,7 @@ body.audio-playing .eq-bars i:nth-child(3) {
 }
 
 .genre-group-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 12px 12px 10px;
-  margin-bottom: 14px;
-  box-shadow: var(--shadow-sm);
+  margin-bottom: 18px;
 }
 
 .genre-group-header {
@@ -1407,9 +1402,29 @@ body.audio-playing .eq-bars i:nth-child(3) {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 2px 4px 10px;
-  border-bottom: 1px solid var(--border);
-  margin-bottom: 8px;
+  padding: 4px 2px 8px;
+  margin-bottom: 4px;
+}
+
+.compact-action-bar {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-bottom: 14px;
+  padding-bottom: 2px;
+}
+
+.compact-action-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.compact-action-bar button {
+  flex-shrink: 0;
+}
+
+.secondary-btn.small.full {
+  width: 100%;
 }
 
 .genre-group-title-wrap {
