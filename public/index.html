@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=2" />
   <link rel="manifest" href="/manifest.json" />
   <title>HearFree · Nguyễn Thanh Tiền — Ở đây không có quảng cáo</title>
-  <link rel="stylesheet" href="/styles.css?v=10" />
+  <link rel="stylesheet" href="/styles.css?v=11" />
 </head>
 
 <body>
@@ -21,21 +21,17 @@
   <audio id="audio-player" preload="auto" playsinline webkit-playsinline></audio>
 
   <div id="app" class="app-shell">
-    <!-- Top Header -->
+    <!-- Top Header: Search-only on Library -->
     <header class="top-header">
-      <div class="brand-row">
-        <div class="brand-title-wrap">
-          <img src="/icons/icon-192.png?v=2" alt="HearFree" class="brand-logo" />
-          <div>
-            <div class="brand-badge-row">
-              <span class="brand-name-pill">HearFree</span>
-              <span class="adfree-slogan">Ở đây không có quảng cáo</span>
-            </div>
-            <h1 id="header-title">Không gian của Thanh Tiền</h1>
-            <p id="header-subtitle" class="subtitle">Đang tải danh sách...</p>
+      <div id="library-controls" class="library-controls">
+        <div class="header-search-row">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8" />
+              <path d="m21 21-4.3-4.3" />
+            </svg>
+            <input id="search-input" type="search" placeholder="Tìm tên bài hát, ca sĩ, album..." autocomplete="off" />
           </div>
-        </div>
-        <div class="header-actions">
           <button id="btn-sleep-badge" class="pill-btn hidden" type="button" title="Hẹn giờ tắt nhạc">
             <span id="sleep-badge-text">15:00</span>
           </button>
@@ -44,30 +40,22 @@
             title="Hồ sơ Nguyễn Thanh Tiền">TT</button>
         </div>
       </div>
-
-      <!-- Search & Filter Bar (visible on Library tab) -->
-      <div id="library-controls" class="library-controls">
-        <div class="search-box">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="11" cy="11" r="8" />
-            <path d="m21 21-4.3-4.3" />
-          </svg>
-          <input id="search-input" type="search" placeholder="Tìm tên bài hát, ca sĩ, album..." autocomplete="off" />
-        </div>
-        <div class="filter-chips" id="filter-chips">
-          <button class="chip active" data-filter="genre_grouped" type="button">Theo loại</button>
-          <button class="chip" data-filter="favorites" type="button">♥ Yêu thích</button>
-          <button class="chip" data-filter="all" type="button">Tất cả</button>
-          <button class="chip" data-filter="artist" type="button">Ca sĩ</button>
-        </div>
-        <div id="subfilter-chips" class="filter-chips subfilter-chips hidden"></div>
-      </div>
+      <h1 id="header-title" class="hidden">Không gian của Thanh Tiền</h1>
+      <p id="header-subtitle" class="hidden">Đang tải danh sách...</p>
     </header>
 
     <!-- Main Scrollable Views -->
     <main class="main-content">
       <!-- Tab 1: Library -->
       <section id="view-library" class="tab-view active">
+        <div class="filter-chips" id="filter-chips" style="margin-bottom: 10px;">
+          <button class="chip active" data-filter="genre_grouped" type="button">Theo loại</button>
+          <button class="chip" data-filter="favorites" type="button">♥ Yêu thích</button>
+          <button class="chip" data-filter="all" type="button">Tất cả</button>
+          <button class="chip" data-filter="artist" type="button">Ca sĩ</button>
+        </div>
+        <div id="subfilter-chips" class="filter-chips subfilter-chips hidden" style="margin-bottom: 10px;"></div>
+
         <div id="unlock-banner" class="unlock-banner hidden">
           <div class="unlock-banner-text">
             <strong>Đang hiện 10 bài tượng trưng</strong>
