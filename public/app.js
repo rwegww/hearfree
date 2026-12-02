@@ -39,7 +39,9 @@
     recentTrackIds: JSON.parse(localStorage.getItem('playms_recent_ids') || '[]'),
     playCounts: JSON.parse(localStorage.getItem('playms_play_counts') || '{}'),
     savedCloudTracks: JSON.parse(localStorage.getItem('playms_saved_cloud_tracks') || '[]'),
-    genreOverrides: JSON.parse(localStorage.getItem('playms_genre_overrides') || '{}')
+    genreOverrides: JSON.parse(localStorage.getItem('playms_genre_overrides') || '{}'),
+    unlocked: false,
+    totalTrackCount: 0
   };
 
   function isCloudMode() {
@@ -154,7 +156,11 @@
     cardUpload: document.getElementById('card-upload'),
     cardDirs: document.getElementById('card-dirs'),
     cardPin: document.getElementById('card-pin'),
-    cardTunnel: document.getElementById('card-tunnel')
+    cardTunnel: document.getElementById('card-tunnel'),
+    unlockBanner: document.getElementById('unlock-banner'),
+    unlockBannerSub: document.getElementById('unlock-banner-sub'),
+    btnOpenUnlock: document.getElementById('btn-open-unlock'),
+    btnUnlockHeader: document.getElementById('btn-unlock-header')
   };
 
   const PLAY_SVG = '<path d="M8 5v14l11-7z"/>';
@@ -1738,10 +1744,97 @@
     }
   }
 
+  function renderUnlockBanner() {
+    if (el.btnUnlockHeader) {
+      el.btnUnlockHeader.textContent = state.unlocked ? '🔓' : '🔒';
+      el.btnUnlockHeader.title = state.unlocked ? 'Đang mở khóa full list (bấm để khóa lại)' : 'Mở khóa toàn bộ danh sách';
+    }
+    if (!el.unlockBanner) return;
+    const lockedWithMore = !state.unlocked && state.totalTrackCount > state.tracks.length;
+    el.unlockBanner.classList.toggle('hidden', !lockedWithMore);
+    if (lockedWithMore && el.unlockBannerSub) {
+      el.unlockBannerSub.textContent = `Đang hiện ${state.tracks.length}/${state.totalTrackCount} bài. Nhập mật khẩu để xem toàn bộ.`;
+    }
+  }
+
+  function openUnlockModal() {
+    if (state.unlocked) {
+      openModal('Khóa lại danh sách?', () => {
+        el.modalBody.innerHTML = `
+          <p class="muted" style="margin-top:0;">Danh sách sẽ ẩn bớt và chỉ hiện 10 bài tượng trưng cho đến khi bạn nhập lại mật khẩu.</p>
+          <button id="modal-lock-confirm" class="primary-btn full" type="button">🔒 Khóa lại ngay</button>
+        `;
+        document.getElementById('modal-lock-confirm').onclick = async () => {
+          try {
+            const res = await apiFetch('/api/lock', { method: 'POST' });
+            state.unlocked = false;
+            state.totalTrackCount = res.totalTrackCount ?? state.totalTrackCount;
+            state.tracks = mergeTracks(res.tracks || []);
+            renderUnlockBanner();
+            renderSubFilters();
+            renderPersonalHero();
+            closeModal();
+            showToast('Đã khóa lại danh sách (10 bài tượng trưng)');
+          } catch (err) {
+            showToast(err.message);
+          }
+        };
+      });
+      return;
+    }
+
+    openModal('Mở khóa toàn bộ danh sách', () => {
+      el.modalBody.innerHTML = `
+        <p class="muted" style="margin-top:0;">Nhập mật khẩu để xem và phát toàn bộ kho nhạc (${state.totalTrackCount} bài).</p>
+        <input id="modal-unlock-pass" class="modal-input" type="password" inputmode="numeric" placeholder="Nhập mật khẩu..." />
+        <div id="modal-unlock-err" class="error-text hidden"></div>
+        <button id="modal-unlock-submit" class="primary-btn full" type="button">🔓 Mở khóa</button>
+      `;
+      const input = document.getElementById('modal-unlock-pass');
+      const errEl = document.getElementById('modal-unlock-err');
+      const submitBtn = document.getElementById('modal-unlock-submit');
+      setTimeout(() => input.focus(), 50);
+
+      const submitUnlock = async () => {
+        const pass = input.value.trim();
+        if (!pass) return;
+        submitBtn.disabled = true;
+        try {
+          const res = await apiFetch('/api/unlock', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pass })
+          });
+          state.unlocked = true;
+          state.totalTrackCount = res.totalTrackCount ?? (res.tracks?.length || 0);
+          state.tracks = mergeTracks(res.tracks || []);
+          renderUnlockBanner();
+          renderSubFilters();
+          renderPersonalHero();
+          closeModal();
+          showToast(`Đã mở khóa toàn bộ ${state.tracks.length} bài hát!`);
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        } finally {
+          submitBtn.disabled = false;
+        }
+      };
+
+      submitBtn.onclick = submitUnlock;
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') submitUnlock();
+      });
+    });
+  }
+
   // ==================== Data Loaders & UI Wiring ====================
   async function loadTracks() {
     const data = await apiFetch('/api/tracks');
+    state.unlocked = Boolean(data.unlocked);
+    state.totalTrackCount = Number.isFinite(data.totalTrackCount) ? data.totalTrackCount : (data.tracks?.length || 0);
     state.tracks = mergeTracks(data.tracks || []);
+    renderUnlockBanner();
     renderSubFilters();
   }
 
@@ -1901,6 +1994,8 @@
     });
     el.btnRecentForTien.addEventListener('click', openRecentModal);
     el.btnSaveOwner.addEventListener('click', () => saveOwnerName(el.ownerNameInput.value));
+    if (el.btnOpenUnlock) el.btnOpenUnlock.addEventListener('click', openUnlockModal);
+    if (el.btnUnlockHeader) el.btnUnlockHeader.addEventListener('click', openUnlockModal);
 
     el.btnPlayAll.addEventListener('click', () => {
       state.shuffle = false;

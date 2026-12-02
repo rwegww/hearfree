@@ -39,6 +39,7 @@
           <button id="btn-sleep-badge" class="pill-btn hidden" type="button" title="Hẹn giờ tắt nhạc">
             <span id="sleep-badge-text">15:00</span>
           </button>
+          <button id="btn-unlock-header" class="icon-btn" type="button" title="Mở khóa toàn bộ danh sách">🔒</button>
           <button id="btn-rescan" class="icon-btn" type="button" title="Quét lại thư mục nhạc">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
               stroke-linejoin="round">
@@ -118,6 +119,14 @@
             <input id="toggle-auto-radio" type="checkbox" checked />
             <span class="ios-switch-slider"></span>
           </label>
+        </div>
+
+        <div id="unlock-banner" class="unlock-banner hidden">
+          <div class="unlock-banner-text">
+            <strong>Danh sách giới hạn (10 bài tượng trưng)</strong>
+            <span id="unlock-banner-sub">Nhập mật khẩu để mở khóa toàn bộ kho nhạc riêng</span>
+          </div>
+          <button id="btn-open-unlock" class="primary-btn small" type="button">🔓 Mở khóa</button>
         </div>
 
         <div id="track-list" class="track-list"></div>
@@ -456,7 +465,7 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/app.js?v=8"></script>
+  <script src="/app.js?v=9"></script>
 </body>
 
 </html>

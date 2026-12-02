@@ -1607,3 +1607,33 @@ body.audio-playing .eq-bars i:nth-child(3) {
   color: var(--text-muted);
 }
 
+.unlock-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: linear-gradient(135deg, #fff7ed, #fff1f2);
+  border: 1px solid rgba(255, 45, 85, 0.24);
+  border-radius: 15px;
+  padding: 11px 13px;
+  margin-bottom: 12px;
+}
+
+.unlock-banner-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.unlock-banner-text strong {
+  font-size: 13.5px;
+  color: var(--text);
+}
+
+.unlock-banner-text span {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+

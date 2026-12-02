@@ -5,28 +5,57 @@ import path from 'node:path';
 import { loadConfig } from './config.js';
 import { getPublicTracks, getTrackById, getTrackCover, scanLibrary } from './scanner.js';
 
-const REPO_SLUG = process.env.HEARFREE_GITHUB_REPO || 'rwegww/hearfree';
+const REPO_SLUG = process.env.HEARFREE_MEDIA_REPO || 'rwegww/hearfree-media';
 const RELEASE_TAG = process.env.HEARFREE_RELEASE_TAG || 'media-store';
 
 function runGh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-function getExistingReleaseAssets() {
+function ensurePrivateMediaRepo() {
+  try {
+    runGh(['repo', 'view', REPO_SLUG, '--json', 'name,isPrivate']);
+  } catch {
+    console.log(`[sync] Creating private media repository ${REPO_SLUG}...`);
+    runGh(['repo', 'create', REPO_SLUG, '--private', '--description', 'Private audio library for HearFree']);
+    // Create an initial commit if empty so releases can be created
+    const tmpRepo = path.join(os.tmpdir(), `hearfree-init-${Date.now()}`);
+    execFileSync('git', ['init', '-b', 'main', tmpRepo], { stdio: 'ignore' });
+    execFileSync('git', ['-C', tmpRepo, 'commit', '--allow-empty', '-m', 'Init private media store'], { stdio: 'ignore' });
+    execFileSync('git', ['-C', tmpRepo, 'remote', 'add', 'origin', `https://github.com/${REPO_SLUG}.git`], { stdio: 'ignore' });
+    execFileSync('git', ['-C', tmpRepo, 'push', '-u', 'origin', 'main'], { stdio: 'ignore' });
+  }
+}
+
+function getReleaseAssetsMap() {
   try {
     const out = runGh(['release', 'view', RELEASE_TAG, '--repo', REPO_SLUG, '--json', 'assets']);
     const parsed = JSON.parse(out);
-    return new Set((parsed.assets || []).map((a) => a.name));
+    const map = new Map();
+    for (const a of (parsed.assets || [])) {
+      map.set(a.name, a.id || a.databaseId || '');
+    }
+    return map;
   } catch {
     console.log(`[sync] Creating GitHub Release "${RELEASE_TAG}" on ${REPO_SLUG}...`);
     runGh([
       'release', 'create', RELEASE_TAG,
       '--repo', REPO_SLUG,
-      '--title', 'HearFree Media Store',
-      '--notes', 'Kho nhac ca nhan dong bo len Cloud 24/7 cho HearFree'
+      '--title', 'HearFree Private Media Store',
+      '--notes', 'Private audio catalog for HearFree'
     ]);
-    return new Set();
+    return new Map();
   }
+}
+
+function getReleaseAssetsApiMap() {
+  const out = runGh(['api', `repos/${REPO_SLUG}/releases/tags/${RELEASE_TAG}`]);
+  const parsed = JSON.parse(out);
+  const map = new Map();
+  for (const a of (parsed.assets || [])) {
+    map.set(a.name, a.id);
+  }
+  return map;
 }
 
 async function sync() {
@@ -35,10 +64,11 @@ async function sync() {
   const publicTracks = getPublicTracks();
   console.log(`[sync] Da quet duoc ${publicTracks.length} bai hat trong thu muc PC.`);
 
-  const existingAssets = getExistingReleaseAssets();
+  ensurePrivateMediaRepo();
+  const existingAssets = getReleaseAssetsMap();
   const stageDir = await fs.mkdtemp(path.join(os.tmpdir(), 'hearfree-sync-'));
   const toUpload = [];
-  const catalog = [];
+  const pendingTracks = [];
 
   try {
     for (const pt of publicTracks) {
@@ -52,43 +82,51 @@ async function sync() {
         toUpload.push(stagedAudio);
       }
 
-      let coverUrl = '/icons/default-cover.png?v=2';
+      let coverAssetName = '';
       if (pt.hasCover) {
         const cover = await getTrackCover(fullTrack);
         if (cover) {
           const coverExt = cover.mimeType.includes('png') ? '.png' : '.jpg';
-          const coverAssetName = `${pt.id}${coverExt}`;
+          coverAssetName = `${pt.id}${coverExt}`;
           if (!existingAssets.has(coverAssetName)) {
             const stagedCover = path.join(stageDir, coverAssetName);
             await fs.writeFile(stagedCover, cover.data);
             toUpload.push(stagedCover);
           }
-          coverUrl = `https://github.com/${REPO_SLUG}/releases/download/${RELEASE_TAG}/${coverAssetName}`;
         }
       }
 
-      catalog.push({
-        ...pt,
-        streamUrl: `https://github.com/${REPO_SLUG}/releases/download/${RELEASE_TAG}/${audioAssetName}`,
-        coverUrl
-      });
+      pendingTracks.push({ pt, audioAssetName, coverAssetName });
     }
 
     if (toUpload.length > 0) {
-      console.log(`[sync] Dang tai len ${toUpload.length} file moi (nhac & anh bia)...`);
-      // Upload in batches of 8 to keep CLI command length safe
-      for (let i = 0; i < toUpload.length; i += 8) {
-        const batch = toUpload.slice(i, i + 8);
+      console.log(`[sync] Dang tai len ${toUpload.length} file moi vao kho private ${REPO_SLUG}...`);
+      for (let i = 0; i < toUpload.length; i += 6) {
+        const batch = toUpload.slice(i, i + 6);
         runGh(['release', 'upload', RELEASE_TAG, '--repo', REPO_SLUG, '--clobber', ...batch]);
+        console.log(`[sync] Da tai xong ${Math.min(i + 6, toUpload.length)}/${toUpload.length} file...`);
       }
     } else {
       console.log('[sync] Khong co file nhac moi nao can tai len.');
     }
 
+    const assetIds = getReleaseAssetsApiMap();
+    const catalog = pendingTracks.map(({ pt, audioAssetName, coverAssetName }) => {
+      const audioAssetId = assetIds.get(audioAssetName);
+      const coverAssetId = coverAssetName ? assetIds.get(coverAssetName) : null;
+      return {
+        ...pt,
+        audioAssetId,
+        coverAssetId,
+        streamUrl: audioAssetId ? `/api/cloud-stream/${audioAssetId}${pt.ext}` : pt.streamUrl,
+        coverUrl: coverAssetId ? `/api/cloud-cover/${coverAssetId}` : '/icons/default-cover.png?v=2'
+      };
+    });
+
     const catalogPath = path.join(stageDir, 'catalog.json');
     await fs.writeFile(catalogPath, JSON.stringify({ updatedAt: new Date().toISOString(), tracks: catalog }, null, 2), 'utf8');
     runGh(['release', 'upload', RELEASE_TAG, '--repo', REPO_SLUG, '--clobber', catalogPath]);
-    console.log(`[sync] Hoan tat! Da dong bo ${catalog.length} bai hat len Cloud 24/7.`);
+    console.log(`[sync] Hoan tat! Da dong bo ${catalog.length} bai hat len kho private ${REPO_SLUG}.`);
   } finally {
     await fs.rm(stageDir, { recursive: true, force: true }).catch(() => {});
   }

@@ -1,17 +1,23 @@
 import QRCode from 'qrcode';
 import { STANDARD_GENRES, classifyTrack } from '../src/genres.js';
 
-const REPO_SLUG = process.env.HEARFREE_GITHUB_REPO || 'rwegww/hearfree';
+const MEDIA_REPO = process.env.HEARFREE_MEDIA_REPO || 'rwegww/hearfree-media';
 const RELEASE_TAG = process.env.HEARFREE_RELEASE_TAG || 'media-store';
+const GITHUB_TOKEN = process.env.HEARFREE_GITHUB_TOKEN || '';
 const OWNER_NAME = process.env.HEARFREE_OWNER_NAME || 'Nguyễn Thanh Tiền';
+const UNLOCK_PASS = process.env.HEARFREE_UNLOCK_PASS || '210114';
+const PREVIEW_LIMIT = 10;
 
 let catalogCache = { tracks: [], fetchedAt: 0 };
 
-function sendJson(res, statusCode, payload) {
+function sendJson(res, statusCode, payload, extraHeaders = {}) {
   const body = JSON.stringify(payload);
   res.statusCode = statusCode;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
+  for (const [k, v] of Object.entries(extraHeaders)) {
+    res.setHeader(k, v);
+  }
   res.end(body);
 }
 
@@ -27,25 +33,102 @@ async function readJsonBody(req) {
   return text ? JSON.parse(text) : {};
 }
 
+function parseCookies(cookieHeader) {
+  const out = {};
+  if (!cookieHeader) return out;
+  for (const part of String(cookieHeader).split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) {
+      out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+    }
+  }
+  return out;
+}
+
+function isUnlocked(req, urlObj) {
+  if (!UNLOCK_PASS) return true;
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ') && auth.slice(7).trim() === UNLOCK_PASS) {
+    return true;
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies.hearfree_unlock === UNLOCK_PASS) {
+    return true;
+  }
+  if (urlObj.searchParams.get('pass') === UNLOCK_PASS) {
+    return true;
+  }
+  return false;
+}
+
 async function fetchCloudCatalog(force = false) {
   const now = Date.now();
-  if (!force && now - catalogCache.fetchedAt < 15000) {
+  if (!force && now - catalogCache.fetchedAt < 20000 && catalogCache.tracks.length > 0) {
     return catalogCache.tracks;
   }
-  const catalogUrl = `https://github.com/${REPO_SLUG}/releases/download/${RELEASE_TAG}/catalog.json?t=${now}`;
+
   try {
-    const res = await fetch(catalogUrl, { redirect: 'follow' });
-    if (res.ok) {
-      const data = await res.json();
-      const tracks = Array.isArray(data) ? data : (Array.isArray(data?.tracks) ? data.tracks : []);
-      catalogCache = { tracks, fetchedAt: now };
-      return tracks;
+    if (GITHUB_TOKEN) {
+      const releaseRes = await fetch(`https://api.github.com/repos/${MEDIA_REPO}/releases/tags/${RELEASE_TAG}`, {
+        headers: {
+          Authorization: `Bearer ${GITHUB_TOKEN}`,
+          Accept: 'application/vnd.github+json',
+          'User-Agent': 'HearFree-Vercel'
+        }
+      });
+      if (releaseRes.ok) {
+        const release = await releaseRes.json();
+        const catalogAsset = (release.assets || []).find((a) => a.name === 'catalog.json');
+        if (catalogAsset) {
+          const fileRes = await fetch(`https://api.github.com/repos/${MEDIA_REPO}/releases/assets/${catalogAsset.id}`, {
+            headers: {
+              Authorization: `Bearer ${GITHUB_TOKEN}`,
+              Accept: 'application/octet-stream',
+              'User-Agent': 'HearFree-Vercel'
+            }
+          });
+          if (fileRes.ok) {
+            const data = await fileRes.json();
+            const tracks = Array.isArray(data?.tracks) ? data.tracks : [];
+            catalogCache = { tracks, fetchedAt: now };
+            return tracks;
+          }
+        }
+      }
+    } else {
+      const publicUrl = `https://github.com/${MEDIA_REPO}/releases/download/${RELEASE_TAG}/catalog.json?t=${now}`;
+      const res = await fetch(publicUrl, { redirect: 'follow' });
+      if (res.ok) {
+        const data = await res.json();
+        const tracks = Array.isArray(data?.tracks) ? data.tracks : [];
+        catalogCache = { tracks, fetchedAt: now };
+        return tracks;
+      }
     }
   } catch {
-    // No catalog synced yet
+    // fallback to existing cache if transient error
   }
-  catalogCache = { tracks: [], fetchedAt: now };
-  return [];
+  return catalogCache.tracks;
+}
+
+function getVisibleTracks(allTracks, unlocked) {
+  if (unlocked) return allTracks;
+  return allTracks.slice(0, PREVIEW_LIMIT);
+}
+
+async function resolvePrivateAssetSignedUrl(assetId) {
+  if (!GITHUB_TOKEN) return null;
+  const res = await fetch(`https://api.github.com/repos/${MEDIA_REPO}/releases/assets/${encodeURIComponent(assetId)}`, {
+    headers: {
+      Authorization: `Bearer ${GITHUB_TOKEN}`,
+      Accept: 'application/octet-stream',
+      'User-Agent': 'HearFree-Vercel'
+    },
+    redirect: 'manual'
+  });
+  const location = res.headers.get('location');
+  if (location) return location;
+  return null;
 }
 
 function mapAudiusTrack(item) {
@@ -105,39 +188,138 @@ function buildCloudRadioQueries(genre) {
 }
 
 export default async function handler(req, res) {
-  const host = req.headers['x-forwarded-host'] || req.headers.host || 'hearfree.vercel.app';
+  const host = req.headers['x-forwarded-host'] || req.headers.host || 'playms.vercel.app';
   const proto = req.headers['x-forwarded-proto'] || 'https';
   const origin = `${proto}://${host}`;
   const urlObj = new URL(req.url || '/', origin);
   const pathname = urlObj.pathname;
+  const unlocked = isUnlocked(req, urlObj);
 
   if (pathname === '/api/status' && req.method === 'GET') {
-    const tracks = await fetchCloudCatalog();
+    const allTracks = await fetchCloudCatalog();
+    const visibleTracks = getVisibleTracks(allTracks, unlocked);
     const publicUrl = `${origin}/hearfree`;
     return sendJson(res, 200, {
       authRequired: false,
       authenticated: true,
+      unlockRequired: true,
+      unlocked,
+      previewLimit: PREVIEW_LIMIT,
+      totalTrackCount: allTracks.length,
+      trackCount: visibleTracks.length,
       cloudMode: true,
-      repoSlug: REPO_SLUG,
+      repoSlug: MEDIA_REPO,
       ownerName: OWNER_NAME,
       publicUrl,
       tunnelStatus: 'online',
       lanUrls: [publicUrl],
       port: 443,
-      trackCount: tracks.length,
-      musicDirs: [`Cloud GitHub (${REPO_SLUG})`],
+      musicDirs: [`Kho riêng tư (${MEDIA_REPO})`],
       secureContext: true
     });
   }
 
+  if (pathname === '/api/unlock' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const submitted = String(body.pass || '').trim();
+      if (submitted !== UNLOCK_PASS) {
+        return sendJson(res, 401, { error: 'Mật khẩu không đúng' });
+      }
+      const allTracks = await fetchCloudCatalog();
+      return sendJson(
+        res,
+        200,
+        {
+          ok: true,
+          unlocked: true,
+          totalTrackCount: allTracks.length,
+          tracks: allTracks
+        },
+        {
+          'Set-Cookie': `hearfree_unlock=${encodeURIComponent(UNLOCK_PASS)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=2592000`
+        }
+      );
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message });
+    }
+  }
+
+  if (pathname === '/api/lock' && req.method === 'POST') {
+    const allTracks = await fetchCloudCatalog();
+    return sendJson(
+      res,
+      200,
+      {
+        ok: true,
+        unlocked: false,
+        totalTrackCount: allTracks.length,
+        tracks: getVisibleTracks(allTracks, false)
+      },
+      {
+        'Set-Cookie': 'hearfree_unlock=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0'
+      }
+    );
+  }
+
   if (pathname === '/api/tracks' && req.method === 'GET') {
-    const tracks = await fetchCloudCatalog();
-    return sendJson(res, 200, { tracks });
+    const allTracks = await fetchCloudCatalog();
+    return sendJson(res, 200, {
+      unlocked,
+      totalTrackCount: allTracks.length,
+      tracks: getVisibleTracks(allTracks, unlocked)
+    });
   }
 
   if (pathname === '/api/rescan' && req.method === 'POST') {
-    const tracks = await fetchCloudCatalog(true);
-    return sendJson(res, 200, { ok: true, trackCount: tracks.length, tracks });
+    const allTracks = await fetchCloudCatalog(true);
+    const visible = getVisibleTracks(allTracks, unlocked);
+    return sendJson(res, 200, {
+      ok: true,
+      unlocked,
+      totalTrackCount: allTracks.length,
+      trackCount: visible.length,
+      tracks: visible
+    });
+  }
+
+  if (pathname.startsWith('/api/cloud-stream/') && (req.method === 'GET' || req.method === 'HEAD')) {
+    const raw = pathname.slice('/api/cloud-stream/'.length);
+    const assetId = raw.replace(/\.[^.]+$/, '');
+    const allTracks = await fetchCloudCatalog();
+    const visible = getVisibleTracks(allTracks, unlocked);
+    const allowed = visible.some((t) => String(t.audioAssetId) === assetId);
+    if (!allowed) {
+      return sendJson(res, 403, { error: 'Bài hát đang bị khóa. Nhập mật khẩu để mở khóa danh sách.' });
+    }
+    const signedUrl = await resolvePrivateAssetSignedUrl(assetId);
+    if (!signedUrl) {
+      return sendJson(res, 404, { error: 'Không lấy được luồng phát nhạc' });
+    }
+    res.statusCode = 302;
+    res.setHeader('Location', signedUrl);
+    res.setHeader('Cache-Control', 'no-store');
+    res.end();
+    return;
+  }
+
+  if (pathname.startsWith('/api/cloud-cover/') && req.method === 'GET') {
+    const assetId = pathname.slice('/api/cloud-cover/'.length).replace(/\.[^.]+$/, '');
+    const allTracks = await fetchCloudCatalog();
+    const visible = getVisibleTracks(allTracks, unlocked);
+    const allowed = visible.some((t) => String(t.coverAssetId) === assetId);
+    if (!allowed) {
+      res.statusCode = 302;
+      res.setHeader('Location', '/icons/default-cover.png?v=2');
+      res.end();
+      return;
+    }
+    const signedUrl = await resolvePrivateAssetSignedUrl(assetId);
+    res.statusCode = 302;
+    res.setHeader('Location', signedUrl || '/icons/default-cover.png?v=2');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.end();
+    return;
   }
 
   if (pathname === '/api/genres' && req.method === 'GET') {
@@ -224,7 +406,7 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       port: 443,
       ownerName: OWNER_NAME,
-      musicDirs: [`Cloud GitHub (${REPO_SLUG})`],
+      musicDirs: [`Kho riêng tư (${MEDIA_REPO})`],
       hasPin: false,
       cloudMode: true
     });
@@ -234,9 +416,9 @@ export default async function handler(req, res) {
     return sendJson(res, 200, {
       ok: true,
       ownerName: body.ownerName || OWNER_NAME,
-      musicDirs: [`Cloud GitHub (${REPO_SLUG})`],
+      musicDirs: [`Kho riêng tư (${MEDIA_REPO})`],
       hasPin: false,
-      trackCount: (await fetchCloudCatalog()).length
+      trackCount: getVisibleTracks(await fetchCloudCatalog(), unlocked).length
     });
   }
 

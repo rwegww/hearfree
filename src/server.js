@@ -82,6 +82,21 @@ function isAuthenticated(req, urlObj) {
   return false;
 }
 
+const UNLOCK_PASS = process.env.HEARFREE_UNLOCK_PASS || '210114';
+const PREVIEW_LIMIT = 10;
+
+function isListUnlocked(req, urlObj) {
+  if (!UNLOCK_PASS) return true;
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies.hearfree_unlock === UNLOCK_PASS) return true;
+  if (urlObj.searchParams.get('pass') === UNLOCK_PASS) return true;
+  return false;
+}
+
+function getVisibleTracksList(allTracks, unlocked) {
+  return unlocked ? allTracks : allTracks.slice(0, PREVIEW_LIMIT);
+}
+
 async function readJsonBody(req, maxBytes = 1024 * 1024) {
   const chunks = [];
   let total = 0;
@@ -346,15 +361,22 @@ async function handleRequest(req, res) {
     const proto = req.headers['x-forwarded-proto'] || 'http';
     const isSecure = proto === 'https' || host.startsWith('localhost') || host.startsWith('127.0.0.1');
     const tunnel = getTunnelState();
+    const unlocked = isListUnlocked(req, urlObj);
+    const allTracks = getPublicTracks();
+    const visibleTracks = getVisibleTracksList(allTracks, unlocked);
     return sendJson(res, 200, {
       authRequired: Boolean(config.accessPin),
       authenticated: authed,
+      unlockRequired: true,
+      unlocked,
+      previewLimit: PREVIEW_LIMIT,
+      totalTrackCount: allTracks.length,
       ownerName: config.ownerName,
       publicUrl: tunnel.publicUrl,
       tunnelStatus: tunnel.status,
       lanUrls,
       port: config.port,
-      trackCount: getPublicTracks().length,
+      trackCount: visibleTracks.length,
       musicDirs: authed ? config.musicDirs : [],
       secureContext: isSecure
     });
@@ -385,18 +407,61 @@ async function handleRequest(req, res) {
       return sendJson(res, 401, { error: 'Yêu cầu mã PIN để truy cập' });
     }
 
+    const unlocked = isListUnlocked(req, urlObj);
+
+    if (pathname === '/api/unlock' && req.method === 'POST') {
+      try {
+        const body = await readJsonBody(req);
+        if (String(body.pass || '').trim() !== UNLOCK_PASS) {
+          return sendJson(res, 401, { error: 'Mật khẩu không đúng' });
+        }
+        const allTracks = getPublicTracks();
+        return sendJson(
+          res,
+          200,
+          { ok: true, unlocked: true, totalTrackCount: allTracks.length, tracks: allTracks },
+          { 'Set-Cookie': `hearfree_unlock=${encodeURIComponent(UNLOCK_PASS)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000` }
+        );
+      } catch (err) {
+        return sendJson(res, 400, { error: err.message });
+      }
+    }
+
+    if (pathname === '/api/lock' && req.method === 'POST') {
+      const allTracks = getPublicTracks();
+      return sendJson(
+        res,
+        200,
+        { ok: true, unlocked: false, totalTrackCount: allTracks.length, tracks: getVisibleTracksList(allTracks, false) },
+        { 'Set-Cookie': 'hearfree_unlock=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0' }
+      );
+    }
+
     if (pathname === '/api/tracks' && req.method === 'GET') {
-      return sendJson(res, 200, { tracks: getPublicTracks() });
+      const allTracks = getPublicTracks();
+      return sendJson(res, 200, {
+        unlocked,
+        totalTrackCount: allTracks.length,
+        tracks: getVisibleTracksList(allTracks, unlocked)
+      });
     }
 
     if (pathname === '/api/rescan' && req.method === 'POST') {
       await scanLibrary();
-      const tracks = getPublicTracks();
-      return sendJson(res, 200, { ok: true, trackCount: tracks.length, tracks });
+      const allTracks = getPublicTracks();
+      const visible = getVisibleTracksList(allTracks, unlocked);
+      return sendJson(res, 200, { ok: true, unlocked, totalTrackCount: allTracks.length, trackCount: visible.length, tracks: visible });
     }
 
     if (pathname.startsWith('/api/stream/') && (req.method === 'GET' || req.method === 'HEAD')) {
       const idWithExt = pathname.slice('/api/stream/'.length);
+      if (!unlocked) {
+        const cleanId = idWithExt.replace(/\.[^.]+$/, '');
+        const allowed = getVisibleTracksList(getPublicTracks(), false).some((t) => t.id === cleanId);
+        if (!allowed) {
+          return sendJson(res, 403, { error: 'Bài hát đang bị khóa. Nhập mật khẩu để mở khóa danh sách.' });
+        }
+      }
       return handleStream(req, res, idWithExt);
     }
 
