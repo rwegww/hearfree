@@ -116,8 +116,15 @@ function getVisibleTracks(allTracks, unlocked) {
   return allTracks.slice(0, PREVIEW_LIMIT);
 }
 
-async function resolvePrivateAssetSignedUrl(assetId) {
+const signedUrlCache = new Map();
+const MAX_STREAM_CHUNK = 2 * 1024 * 1024; // 2 MB per chunk (well below Vercel 4.5 MB limit)
+
+async function resolvePrivateAssetSignedUrl(assetId, force = false) {
   if (!GITHUB_TOKEN) return null;
+  const cached = signedUrlCache.get(assetId);
+  if (!force && cached && Date.now() - cached.at < 180000) {
+    return cached.url;
+  }
   const res = await fetch(`https://api.github.com/repos/${MEDIA_REPO}/releases/assets/${encodeURIComponent(assetId)}`, {
     headers: {
       Authorization: `Bearer ${GITHUB_TOKEN}`,
@@ -127,8 +134,47 @@ async function resolvePrivateAssetSignedUrl(assetId) {
     redirect: 'manual'
   });
   const location = res.headers.get('location');
-  if (location) return location;
+  if (location) {
+    signedUrlCache.set(assetId, { url: location, at: Date.now() });
+    return location;
+  }
   return null;
+}
+
+function parseRangeHeader(rangeHeader, fileSize) {
+  if (!rangeHeader || !rangeHeader.startsWith('bytes=')) {
+    return null;
+  }
+  const spec = rangeHeader.slice(6).split(',')[0].trim();
+  const dashIdx = spec.indexOf('-');
+  if (dashIdx === -1) return { invalid: true };
+
+  const startStr = spec.slice(0, dashIdx).trim();
+  const endStr = spec.slice(dashIdx + 1).trim();
+
+  let start;
+  let end;
+  if (startStr === '') {
+    const suffixLen = Number(endStr);
+    if (!Number.isInteger(suffixLen) || suffixLen <= 0) return { invalid: true };
+    start = Math.max(0, fileSize - suffixLen);
+    end = fileSize - 1;
+  } else {
+    start = Number(startStr);
+    end = endStr === '' ? fileSize - 1 : Number(endStr);
+    if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0) {
+      return { invalid: true };
+    }
+    if (end >= fileSize) end = fileSize - 1;
+  }
+
+  if (start >= fileSize || start > end) {
+    return { invalid: true };
+  }
+  if (end - start + 1 > MAX_STREAM_CHUNK) {
+    end = start + MAX_STREAM_CHUNK - 1;
+  }
+  return { start, end };
 }
 
 function mapAudiusTrack(item) {
@@ -288,18 +334,66 @@ export default async function handler(req, res) {
     const assetId = raw.replace(/\.[^.]+$/, '');
     const allTracks = await fetchCloudCatalog();
     const visible = getVisibleTracks(allTracks, unlocked);
-    const allowed = visible.some((t) => String(t.audioAssetId) === assetId);
-    if (!allowed) {
+    const matchedTrack = visible.find((t) => String(t.audioAssetId) === assetId);
+    if (!matchedTrack) {
       return sendJson(res, 403, { error: 'Bài hát đang bị khóa. Nhập mật khẩu để mở khóa danh sách.' });
     }
-    const signedUrl = await resolvePrivateAssetSignedUrl(assetId);
+    let signedUrl = await resolvePrivateAssetSignedUrl(assetId);
     if (!signedUrl) {
       return sendJson(res, 404, { error: 'Không lấy được luồng phát nhạc' });
     }
-    res.statusCode = 302;
-    res.setHeader('Location', signedUrl);
-    res.setHeader('Cache-Control', 'no-store');
-    res.end();
+
+    let totalSize = Number(matchedTrack.size) || 0;
+    if (!totalSize) {
+      const headProbe = await fetch(signedUrl, { method: 'HEAD' });
+      totalSize = Number(headProbe.headers.get('content-length')) || 0;
+    }
+
+    const mimeType = matchedTrack.mimeType || 'audio/mp4';
+    res.setHeader('Accept-Ranges', 'bytes');
+    res.setHeader('Content-Type', mimeType);
+    res.setHeader('Cache-Control', 'no-transform');
+
+    if (req.method === 'HEAD') {
+      res.statusCode = 200;
+      if (totalSize > 0) res.setHeader('Content-Length', totalSize);
+      res.end();
+      return;
+    }
+
+    let start = 0;
+    let end = totalSize > 0 ? Math.min(totalSize - 1, MAX_STREAM_CHUNK - 1) : MAX_STREAM_CHUNK - 1;
+    if (req.headers.range && totalSize > 0) {
+      const parsed = parseRangeHeader(req.headers.range, totalSize);
+      if (parsed?.invalid) {
+        res.statusCode = 416;
+        res.setHeader('Content-Range', `bytes */${totalSize}`);
+        res.end();
+        return;
+      }
+      if (parsed) {
+        start = parsed.start;
+        end = parsed.end;
+      }
+    }
+
+    let upstream = await fetch(signedUrl, { headers: { Range: `bytes=${start}-${end}` } });
+    if (upstream.status === 403 || upstream.status === 410) {
+      signedUrl = await resolvePrivateAssetSignedUrl(assetId, true);
+      if (signedUrl) {
+        upstream = await fetch(signedUrl, { headers: { Range: `bytes=${start}-${end}` } });
+      }
+    }
+    if (!upstream.ok && upstream.status !== 206) {
+      return sendJson(res, 502, { error: 'Không tải được dữ liệu âm thanh' });
+    }
+
+    const buf = Buffer.from(await upstream.arrayBuffer());
+    const upstreamRange = upstream.headers.get('content-range');
+    res.statusCode = 206;
+    res.setHeader('Content-Range', upstreamRange || `bytes ${start}-${start + buf.length - 1}/${totalSize}`);
+    res.setHeader('Content-Length', buf.length);
+    res.end(buf);
     return;
   }
 
